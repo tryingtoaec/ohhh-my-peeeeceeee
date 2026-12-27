@@ -32,6 +32,7 @@ interface Entry {
 	remoteSourced?: boolean;
 	isMeta?: boolean;
 	timestamp?: string;
+	perTurnEffort?: string;
 	message?: { id?: string; model?: string; stop_reason?: string | null; content: string | Block[] };
 }
 
@@ -70,6 +71,7 @@ export function parseTranscript(jsonl: string): Message[] {
 		const tools = blocks.filter(block => block.type === "tool_use" && wordsOf(block) === undefined).map(toolLine);
 		const at = Date.parse(entry.timestamp ?? "") || 0;
 		if (entry.type === "user") {
+			if (/^<(?:command-name|local-command)/.test(text)) continue;
 			lastId = undefined;
 			if (text) messages.push({ from: "person", text, tools: [], at, ended: false });
 			continue;
@@ -82,7 +84,7 @@ export function parseTranscript(jsonl: string): Message[] {
 			last.ended = ended;
 			last.at = at;
 		} else {
-			messages.push({ from: "agent", text, tools, at, model, ended });
+			messages.push({ from: "agent", text, tools, at, model, effort: entry.perTurnEffort, ended });
 		}
 		lastId = id;
 	}
@@ -200,13 +202,14 @@ async function readMessages(session: string, signal?: AbortSignal, repository?: 
 	return "jsonl" in opened ? parseTranscript(opened.jsonl) : readMessages(session, signal, opened.repository);
 }
 
-async function create({ text, cwd, name, model, signal }: Turn): Promise<string> {
+async function create({ text, cwd, name, model, effort, signal }: Turn): Promise<string> {
 	if (text.length > LONGEST_TASK) {
 		throw new Error("The task is too long to hand over. Put the long part in a file of the repository, push it and name the file.");
 	}
 	const command = ["claude", `--cloud=${text}`];
 	if (name) command.push(`--name=${name}`);
 	if (model) command.push(`--model=${model}`);
+	if (effort) command.push(`--effort=${effort}`);
 	const start = async (folder: string): Promise<string> => {
 		const screen = new Screen(command, { cwd: folder, env: environment(), signal });
 		try {
@@ -282,9 +285,12 @@ export const claude: Cloud = {
 	async read(session, signal): Promise<Conversation> {
 		const messages = await readMessages(session, signal);
 		const last = messages.at(-1);
+		const step = messages.findLast(({ from }) => from === "agent");
 		return {
 			session,
 			at: last?.at,
+			effort: messages.findLast(({ effort }) => effort)?.effort,
+			doing: step?.tools.at(-1) ?? step?.text.split("\n")[0],
 			working: last !== undefined && !last.ended && Date.now() - last.at < QUIET,
 			answer: messages.findLast(({ from, text }) => from === "agent" && text)?.text ?? "",
 			full: describe(messages),
@@ -312,5 +318,10 @@ export const claude: Cloud = {
 	async stop(session, signal) {
 		await claude.say(session, "Stop what you are doing now, start nothing else, and wait for instructions.", signal);
 		return "Claude Code has no command to stop a session, so it was asked to stop. It reads that after the step it is in.";
+	},
+
+	async setEffort(session, effort, signal) {
+		await claude.say(session, `/effort ${effort}`, signal);
+		return `Sent /effort ${effort} to the session. If it is working, what it is doing now goes on as it was: read says the effort of its last step.`;
 	},
 };

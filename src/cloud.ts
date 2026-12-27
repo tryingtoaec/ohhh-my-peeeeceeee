@@ -1,9 +1,13 @@
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
+
 export interface Message {
 	from: "person" | "agent";
 	text: string;
 	tools: string[];
 	at: number;
 	model?: string;
+	effort?: string;
 	ended: boolean;
 }
 
@@ -11,6 +15,8 @@ export interface Conversation {
 	session: string;
 	working: boolean;
 	at?: number;
+	effort?: string;
+	doing?: string;
 	answer: string;
 	full: string;
 }
@@ -27,6 +33,7 @@ export interface Turn {
 	cwd: string;
 	name?: string;
 	model?: string;
+	effort?: Effort;
 	environment?: string;
 	signal: AbortSignal;
 	opened(session: string): void;
@@ -42,6 +49,7 @@ export interface Cloud {
 	read(session: string, signal?: AbortSignal): Promise<Conversation>;
 	list(signal?: AbortSignal): Promise<Listed[]>;
 	stop(session: string, signal?: AbortSignal): Promise<string>;
+	setEffort?(session: string, effort: Effort, signal?: AbortSignal): Promise<string>;
 }
 
 export function environmentWithout(pattern: RegExp): Record<string, string> {
@@ -80,9 +88,33 @@ export async function pause(milliseconds: number, signal?: AbortSignal): Promise
 	}
 }
 
-export async function follow<T>(look: () => Promise<T | undefined>, signal: AbortSignal, first = 10_000): Promise<T> {
+export function gate(places: number): <T>(use: () => Promise<T>) => Promise<T> {
+	const waiting: (() => void)[] = [];
+	return async use => {
+		if (places > 0) places--;
+		else {
+			const { promise, resolve } = Promise.withResolvers<void>();
+			waiting.push(resolve);
+			await promise;
+		}
+		try {
+			return await use();
+		} finally {
+			const next = waiting.shift();
+			if (next) next();
+			else places++;
+		}
+	};
+}
+
+export async function follow<T>(
+	look: () => Promise<T | undefined>,
+	signal: AbortSignal,
+	first = 10_000,
+	longest = 180_000,
+): Promise<T> {
 	let failures = 0;
-	for (let wait = first; ; wait = Math.min(wait * 1.5, 180_000)) {
+	for (let wait = first; ; wait = Math.min(wait * 1.5, longest)) {
 		await pause(wait, signal);
 		try {
 			const found = await look();

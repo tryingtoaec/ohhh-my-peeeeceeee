@@ -32,10 +32,12 @@ ONE COMMAND. Then you restart omp.
 | Answer it, also one you started on the web or the phone | yes                                     | yes   |
 | Write to it while it works                              | yes, it reads it after its current step | yes   |
 | Read all of it without spending anything                | yes                                     | yes   |
+| Follow one that already runs as an agent in omp         | yes                                     | yes   |
 | List the latest ones                                    | yes, without their ids                  | yes   |
 | Stop it                                                 | it is asked to stop                     | yes   |
+| Choose its effort, also while it runs                   | yes                                     | no    |
 
-It can also read the threads of a Claude project, and its coordinator, when you give their session id.
+It can also read and follow the threads of a Claude project, and its coordinator, when you give their session id.
 
 ### What you need
 
@@ -48,12 +50,12 @@ Tried on Linux with omp 19.8, Claude Code 2.1.358 and Codex 0.177.3. On macOS th
 
 ### Good to know
 
-- **It spends your plan.** Each start and each message count like one you typed. Reading, listing and stopping Codex do not.
+- **It spends your plan.** Each start and each message count like one you typed. Reading, following, listing, changing the effort and stopping Codex do not.
 - **A session sees what is on GitHub.** Not your conversation, and not what you did not push. In a folder without a repository there, it starts empty.
 - **Nothing of yours is uploaded.** When Claude Code offers to upload the folder instead of cloning it, the plugin says no and tells you what is missing.
 - **Where to see it.** omp lists a session above the prompt while it works. When it has answered it leaves that list, and `Alt+A` still shows it. `agent://<id>` talks to it.
 - **Cancelling an agent in omp only stops following it.** The session goes on. Ask to stop it.
-- **After closing omp**, the sessions go on. Ask for the list, or give the id, to pick one up again.
+- **After closing omp**, the sessions go on. The ones that were working come back as agents when you open the same conversation with `omp -c`. For any other, give its id and ask to follow it.
 
 ### How it works
 

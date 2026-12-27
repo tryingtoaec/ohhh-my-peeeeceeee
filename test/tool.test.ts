@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import cloudAgents from "../src/index";
@@ -12,7 +12,13 @@ let quick: ReturnType<typeof spyOn>;
 beforeEach(() => {
 	home = mkdtempSync(join(tmpdir(), "peeee-test-"));
 	writeFileSync(join(home, "calls"), "");
-	Object.assign(process.env, { PATH: `${join(import.meta.dir, "bin")}:${path}`, FAKE_HOME: home, FAKE_CLAUDE: "", FAKE_CODEX: "" });
+	Object.assign(process.env, {
+		PATH: `${join(import.meta.dir, "bin")}:${path}`,
+		FAKE_HOME: home,
+		FAKE_CLAUDE: "",
+		FAKE_CODEX: "",
+		CLAUDE_CONFIG_DIR: join(home, "config"),
+	});
 	quick = spyOn(Bun, "sleep").mockImplementation(time => sleep(Number(time) / 40));
 });
 
@@ -20,14 +26,26 @@ afterEach(() => quick.mockRestore());
 
 function omp() {
 	const schema: unknown = new Proxy(() => schema, { get: () => schema, apply: () => schema });
-	const seen = { ended: Promise.resolve(""), closed: false, transcript: "" };
+	const seen = { ended: Promise.resolve(""), closed: false, transcript: "", agents: 0, shutdown: false };
+	const entries: object[] = [];
+	const cancel = new AbortController();
 	let tool!: { execute(...args: unknown[]): Promise<{ content: { text: string }[] }> };
-	cloudAgents({ zod: schema, setLabel() {}, registerTool: (made: typeof tool) => (tool = made) } as never);
+	let opened!: (event: object, ctx: object) => Promise<void>;
+	cloudAgents({
+		zod: schema,
+		setLabel() {},
+		registerTool: (made: typeof tool) => (tool = made),
+		on: (_event: string, handler: typeof opened) => (opened = handler),
+		appendEntry: (customType: string, data: object) => entries.push({ type: "custom", customType, data }),
+	} as never);
 	const ctx = {
 		cwd: home,
+		agent: { kind: "main" },
+		sessionManager: { getBranch: () => [...entries] },
 		async startAgent(_spec: unknown, run: (agent: object) => Promise<string>) {
 			const append = (said: unknown) => (seen.transcript += JSON.stringify(said));
-			seen.ended = run({ id: "Fake", signal: new AbortController().signal, append, setActivity() {} });
+			seen.agents++;
+			seen.ended = run({ id: "Fake", signal: cancel.signal, append, setActivity() {}, isShutdown: () => seen.shutdown });
 			seen.ended.catch(() => {});
 			return { id: "Fake", close: async () => void (seen.closed = true) };
 		},
@@ -38,8 +56,53 @@ function omp() {
 	};
 	const start = (service: string, cwd = home) => call({ op: "start", service, cwd });
 	const send = (service: string, session: string) => call({ op: "send", service, session });
-	return { seen, start, send };
+	const reopen = () => opened({}, ctx);
+	const close = async () => {
+		seen.shutdown = true;
+		cancel.abort();
+		await seen.ended.catch(() => {});
+	};
+	return { seen, call, start, send, reopen, close };
 }
+
+function conversation(stop: string, at: number) {
+	const message = { id: "m1", model: "opus", stop_reason: stop, content: [{ type: "text", text: "Roof fixed." }] };
+	const line = { type: "assistant", remoteSourced: true, timestamp: new Date(at).toISOString(), message };
+	writeFileSync(join(home, "conversation.jsonl"), JSON.stringify(line));
+}
+
+test("following a session shows it as an agent, writes nothing to it, and is over once it rests", async () => {
+	conversation("end_turn", Date.now() - 60 * 60_000);
+	const { seen, call, reopen } = omp();
+	expect(await call({ op: "follow", service: "claude", session: "session_0123456789" })).toStartWith("Following Claude session");
+	expect(await seen.ended).toBe("Roof fixed.");
+	expect(readFileSync(join(home, "calls"), "utf8")).not.toContain("say ");
+	await reopen();
+	expect(seen.agents).toBe(1);
+});
+
+test("a session that was still working when omp closed is followed again when it opens", async () => {
+	conversation("tool_use", Date.now());
+	const { seen, call, reopen, close } = omp();
+	await call({ op: "follow", service: "claude", session: "session_0123456789" });
+	await close();
+	await reopen();
+	expect(seen.agents).toBe(2);
+});
+
+test("the effort of a Claude session is changed with its own command, and starts no agent", async () => {
+	const { seen, call } = omp();
+	await call({ op: "effort", service: "claude", session: "session_0123456789", effort: "medium" });
+	expect(readFileSync(join(home, "calls"), "utf8")).toBe("say --cloud=session_0123456789 /effort medium\n");
+	expect(seen.transcript).toBe("");
+});
+
+test("an effort that would be ignored is refused before anything is spent", async () => {
+	const { call } = omp();
+	await expect(call({ op: "start", service: "codex", effort: "low" })).rejects.toThrow("does not let anyone choose");
+	await expect(call({ op: "send", service: "claude", session: "session_0123456789", effort: "low" })).rejects.toThrow("use effort first");
+	expect(readFileSync(join(home, "calls"), "utf8")).toBe("");
+});
 
 test("a session that is slow to open does not hold the caller, and its answer still arrives", async () => {
 	process.env.FAKE_CODEX = "slow";
