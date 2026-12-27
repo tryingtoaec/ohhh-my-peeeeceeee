@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="A pi whose bar is a cloud">
+  <defs>
+    <linearGradient id="g" x1="40" y1="60" x2="380" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff5cc8"/>
+      <stop offset=".52" stop-color="#a65cf7"/>
+      <stop offset="1" stop-color="#62b4f6"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#g)" d="M82 220A58 58 0 1 1 113.3 113.2A80 80 0 0 1 259 95.4A68 68 0 0 1 379.6 130.8A60 60 0 1 1 432 220H370V478H286V220H196V374H112V220Z"/>
+</svg>

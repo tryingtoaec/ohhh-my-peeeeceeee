@@ -1,0 +1,49 @@
+#!/usr/bin/env bun
+import { appendFileSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const note = (line: string) => appendFileSync(`${process.env.FAKE_HOME}/calls`, `${line}\n`);
+const mode = process.env.FAKE_CODEX ?? "";
+
+if (args[0] === "exec") {
+	note(`${args.join(" ")} < ${await Bun.stdin.text()}`);
+	if (mode.startsWith("slow")) await Bun.sleep(600);
+	if (mode === "slow and signed out") {
+		console.error("Not signed in");
+		process.exit(1);
+	}
+	if (mode === "limit") {
+		console.log('{"type":"thread.started","thread_id":"0a1b2c3d-1111-4222-8333-444455556666"}');
+		console.log('{"type":"turn.failed","error":{"message":"You have hit your usage limit"}}');
+		process.exit(1);
+	}
+	for (const event of [
+		{ type: "thread.started", thread_id: "0a1b2c3d-1111-4222-8333-444455556666" },
+		{ type: "item.completed", item: { type: "agent_message", text: "Looking at it." } },
+		{ type: "item.completed", item: { type: "command_execution", command: "bun test" } },
+		{ type: "item.completed", item: { type: "agent_message", text: "All 12 tests pass." } },
+		{ type: "turn.completed" },
+	]) {
+		console.log(JSON.stringify(event));
+	}
+} else {
+	process.stdin.setRawMode(true);
+	const thread = "\x1b[2J\x1b[H  >_ OpenAI Codex\r\n› Fix the roof\r\n\r\n• Working on the roof.\r\n";
+	const draw = (extra: string, working: boolean) =>
+		process.stdout.write(`${thread}${extra}${working ? "◦ Working (9s • esc to interrupt)\r\n" : "■ Conversation interrupted\r\n"}\r\n› Ask Codex to do anything\r\n\r\n  ? for shortcuts`);
+	let asking = true;
+	process.stdout.write("Update available · 1 → 2\r\n› 1. Update now\r\n  2. Skip\r\n  enter continue · esc skip");
+	let paste = "";
+	process.stdin.on("data", data => {
+		const key = data.toString();
+		if (asking) {
+			note(`update answered ${JSON.stringify(key)}`);
+			asking = false;
+			draw("", true);
+		} else if (key === "\x1b") draw("", false);
+		else if (key === "\r") {
+			note(`message ${JSON.stringify(paste)}`);
+			draw(`\r\n› ${paste.replace("\n", "\r\n  ")}\r\n\r\n`, true);
+		} else paste = key.replace(/\x1b\[20[01]~/g, "");
+	});
+}

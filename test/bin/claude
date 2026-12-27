@@ -1,0 +1,43 @@
+#!/usr/bin/env bun
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
+const args = process.argv.slice(2);
+const home = process.env.FAKE_HOME!;
+const mode = process.env.FAKE_CLAUDE ?? "";
+const note = (line: string) => appendFileSync(`${home}/calls`, `${line}\n`);
+const ask = (question: string) => {
+	process.stdout.write(`${question}\r\n`);
+	setInterval(() => {}, 1000);
+};
+
+if (args[0] === "purge") {
+	note(`purge ${args[1]}`);
+} else if (args.includes("-p")) {
+	note(`say ${args.find(arg => arg.startsWith("--cloud="))} ${await Bun.stdin.text()}`);
+	console.log(mode === "archived" ? '{"ok":false,"session_id":"x","error":"The session is archived"}' : '{"ok":true}');
+} else if (args[0]?.startsWith("--cloud=")) {
+	note(`create in ${process.cwd()}: ${args.join(" ")}`);
+	if (mode === "upload") ask("Upload this repository to Anthropic?\r\n ❯ No, don't start the session\r\n enter to confirm");
+	else if (mode === "trust") ask("Trust this folder?\r\n ❯ No, exit\r\n   Yes, I trust this folder\r\n enter to confirm");
+	else console.log("Created cloud session: test\nView: https://claude.ai/code/session_created0001?from=cli\nResume with: claude --teleport session_created0001");
+} else {
+	const remote = Bun.spawnSync(["git", "remote", "get-url", "origin"], { stderr: "ignore" }).stdout.toString().trim();
+	note(`open ${args.at(-1)} with ${remote || "nothing"}`);
+	if (mode === "bound" && !remote.endsWith("/owner/project.git")) {
+		ask("Teleport to repo\r\n Open Claude Code in owner/project:\r\n ❯ ~/project\r\n   Cancel\r\n enter to select");
+	} else {
+		process.stdin.setRawMode(true);
+		process.stdout.write("● hello\r\n∷ Session resumed\r\n❯ ");
+		let typed = "";
+		process.stdin.on("data", data => {
+			typed += data.toString();
+			process.stdout.write(data);
+			if (!typed.endsWith("\r")) return;
+			note(`typed ${typed.split(" ")[0]}`);
+			const folder = `${process.env.CLAUDE_CONFIG_DIR}/projects/${process.cwd().replace(/[^a-zA-Z0-9]/g, "-")}`;
+			mkdirSync(folder, { recursive: true });
+			const last = JSON.stringify({ type: "user", message: { content: `exported to ${typed.trim().split(" ")[1]}` } });
+			writeFileSync(`${folder}/one.jsonl`, `${readFileSync(`${home}/conversation.jsonl`, "utf8").trim()}\n${last}\n`);
+		});
+	}
+}

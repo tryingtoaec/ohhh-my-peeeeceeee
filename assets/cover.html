@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; box-sizing: border-box }
+  body { width: 1280px; height: 640px; overflow: hidden; background: #07070b; color: #fff; font-family: Inter, sans-serif; position: relative }
+  canvas, svg.scene { position: absolute; inset: 0; width: 1280px; height: 640px }
+  .words { position: absolute; left: 72px; top: 118px }
+  .label { font: 500 15px "JetBrainsMono Nerd Font", monospace; letter-spacing: .32em; color: #8b8798 }
+  h1 { font-weight: 700; letter-spacing: -.055em; line-height: .98; margin: 26px 0 0 -6px }
+  h1 .a { display: block; font-size: 92px; color: #b9b5c6 }
+  h1 .b { display: block; font-size: 134px }
+  .b i { font-style: normal; background: linear-gradient(100deg, #ff5cc8, #c25ae6); -webkit-background-clip: text; color: transparent; padding: 0 .06em; margin: 0 -.06em }
+  .b i + b + i, .b i.two { background: linear-gradient(100deg, #a65cf7, #62b4f6); -webkit-background-clip: text }
+  .b b { font-weight: 700 }
+  p { font-size: 25px; line-height: 1.42; letter-spacing: -.012em; color: #a29eb0; margin-top: 30px }
+  p strong { font-weight: 600; color: #fff }
+  .get { display: inline-block; margin-top: 34px; padding: 13px 20px 14px; border: 1px solid #2a2735; background: #0d0c13; font: 400 16.500px "JetBrainsMono Nerd Font", monospace; color: #dcd9e6 }
+  .get span { color: #ff5cc8; margin-right: 14px }
+</style>
+<canvas id="c" width="2560" height="1280"></canvas>
+<svg class="scene" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="g" x1="40" y1="60" x2="380" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff5cc8"/><stop offset=".52" stop-color="#a65cf7"/><stop offset="1" stop-color="#62b4f6"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf9ff"/><stop offset="1" stop-color="#cfc8e2"/></linearGradient>
+  </defs>
+  <g transform="translate(925 30) scale(.53)">
+    <path fill="url(#g)" d="M82 220A58 58 0 1 1 113.3 113.2A80 80 0 0 1 259 95.4A68 68 0 0 1 379.6 130.8A60 60 0 1 1 432 220H370V478H286V220H196V374H112V220Z"/>
+  </g>
+  <g font-family="JetBrainsMono Nerd Font" font-weight="700" fill="#fff">
+    <text x="1010" y="392" font-size="24" opacity=".95" transform="rotate(-10 1010 392)">z</text>
+    <text x="978" y="358" font-size="32" opacity=".7" transform="rotate(-6 978 358)">z</text>
+    <text x="940" y="314" font-size="42" opacity=".42" transform="rotate(-2 940 314)">z</text>
+  </g>
+  <g transform="translate(1040 376) rotate(5)">
+    <rect x="52" y="92" width="36" height="18" fill="#a79fc0"/>
+    <rect x="30" y="106" width="80" height="11" rx="5.500" fill="url(#body)"/>
+    <rect x="0" y="0" width="140" height="98" rx="15" fill="url(#body)"/>
+    <rect x="11" y="11" width="118" height="70" rx="8" fill="#12101a"/>
+    <g fill="none" stroke="#ff7fd4" stroke-width="5" stroke-linecap="round">
+      <path d="M34 42q9 8 18 0"/><path d="M88 42q9 8 18 0"/>
+    </g>
+    <ellipse cx="70" cy="58" rx="5" ry="6" fill="#ff7fd4"/>
+    <circle cx="122" cy="89.500" r="2.500" fill="#a65cf7"/>
+  </g>
+</svg>
+<div class="words">
+  <div class="label">[ RAISED 67M$ ON XCOMBINATOR ]</div>
+  <h1><span class="a">ohhh my</span><span class="b"><b>p</b><i>eeee</i><b>c</b><i class="two">eeee</i></span></h1>
+  <p>Claude/Codex cloud agents support for omp.<br><strong>No VPS. No game engine. Your agents — On the cloud. O algo.</strong></p>
+  <div class="get"><span>$</span>omp plugin install github:tryingtoaec/ohhh-my-peeeeceeee</div>
+</div>
+<script>
+  const x = document.getElementById("c").getContext("2d");
+  x.scale(2, 2);
+  let seed = 20261227;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 };
+  const glow = x.createRadialGradient(1062, 170, 10, 1062, 170, 330);
+  glow.addColorStop(0, "rgba(186,70,190,.42)"); glow.addColorStop(.45, "rgba(120,50,170,.16)"); glow.addColorStop(1, "rgba(7,7,11,0)");
+  x.fillStyle = glow; x.fillRect(0, 0, 1280, 640);
+  const cx = 1150, cy = 1130, r = 640;
+  const inside = x.createRadialGradient(cx, cy, r - 210, cx, cy, r);
+  inside.addColorStop(0, "#1c0716"); inside.addColorStop(1, "#6b1d55");
+  x.fillStyle = inside; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+  for (let n = 0; n < 95000; n++) {
+    const a = Math.PI + random() * Math.PI, d = r - Math.pow(random(), 1.7) * 235;
+    const px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
+    if (px < 0 || px > 1280 || py > 640) continue;
+    const near = 1 - (r - d) / 235;
+    x.fillStyle = random() < .1 ? `rgba(255,226,246,${.25 + near * .6})` : `rgba(255,${92 + random() * 50 | 0},${190 + random() * 35 | 0},${.12 + near * .62 * random()})`;
+    x.fillRect(px, py, 1.1, 1.1);
+  }
+  for (let n = 0; n < 5200; n++) {
+    const a = Math.PI + random() * Math.PI, d = r + Math.pow(random(), 2.6) * 300;
+    const px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
+    if (px < 0 || px > 1280 || py > 640) continue;
+    x.fillStyle = `rgba(255,240,252,${.12 + random() * .5 * (1 - (d - r) / 300)})`;
+    x.fillRect(px, py, 1, 1);
+  }
+  for (let n = 0; n < 150; n++) { x.fillStyle = `rgba(255,255,255,${.1 + random() * .35})`; x.fillRect(random() * 1280, random() * 420, 1.2, 1.2); }
+  const edge = x.createLinearGradient(640, 0, 1280, 0);
+  edge.addColorStop(0, "#ff5cc8"); edge.addColorStop(.5, "#a65cf7"); edge.addColorStop(1, "#62b4f6");
+  x.strokeStyle = edge; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, r, Math.PI, 2 * Math.PI); x.stroke();
+</script>

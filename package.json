@@ -1,0 +1,23 @@
+{
+  "name": "ohhh-my-peeeeceeee",
+  "version": "0.1.0",
+  "description": "Lets omp start, read, answer and stop Claude Code and Codex sessions in their own clouds, as agents of its own.",
+  "keywords": ["omp", "oh-my-pi", "omp-plugin", "claude-code", "codex", "cloud", "agents"],
+  "license": "MIT",
+  "repository": "github:tryingtoaec/ohhh-my-peeeeceeee",
+  "type": "module",
+  "files": ["src"],
+  "omp": { "extensions": ["./src/index.ts"] },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@xterm/headless": "^5.5.0"
+  },
+  "devDependencies": {
+    "@oh-my-pi/pi-coding-agent": "19.8.14",
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  }
+}
