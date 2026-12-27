@@ -69,6 +69,7 @@ async function hand(cloud: Cloud, request: Request, text: string, session: strin
 					agent.append(transcriptOf(service, { from: "agent", text: where, tools: [], at: Date.now(), ended: false }));
 				}
 				current = id;
+				waiting = false;
 				ready.resolve(id);
 			},
 			said: messages => {
@@ -97,7 +98,7 @@ async function hand(cloud: Cloud, request: Request, text: string, session: strin
 			try {
 				return await turn(text, run);
 			} catch (error) {
-				if (current || !waiting) throw error;
+				if (!waiting) throw error;
 				ready.reject(error);
 				return await new Promise<string>(() => {});
 			}

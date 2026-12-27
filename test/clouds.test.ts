@@ -63,6 +63,13 @@ test("a Claude conversation keeps what the session said and drops what the progr
 	]);
 });
 
+test("what a thread of a Claude project posts to the person is something it said", () => {
+	const use = (name: string, text: string) => ({ type: "tool_use", name, input: { text } });
+	const step = [use("mcp__project__message_thread", "Merge it.\nThen rest."), use("mcp__project__post_message", "It is 196 m2.\nIt slopes.")];
+	const [message] = claude.parseTranscript(remote("assistant", "00:01", agent("m1", "tool_use", ...step)));
+	expect(message).toMatchObject({ text: "It is 196 m2.\nIt slopes.", tools: ["mcp__project__message_thread: Merge it."] });
+});
+
 test("an earlier answer is never taken for the answer to a new message", () => {
 	const earlier = claude.parseTranscript(CONVERSATION);
 	const sentAt = Date.parse("2026-12-27T10:05:00Z");

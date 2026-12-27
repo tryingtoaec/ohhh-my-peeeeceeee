@@ -32,11 +32,13 @@ function omp() {
 			return { id: "Fake", close: async () => void (seen.closed = true) };
 		},
 	};
-	const start = async (service: string, cwd = home) => {
-		const { content } = await tool.execute("1", { op: "start", service, text: "Fix the roof", cwd }, undefined, undefined, ctx);
+	const call = async (request: object) => {
+		const { content } = await tool.execute("1", { text: "Fix the roof", ...request }, undefined, undefined, ctx);
 		return content[0]!.text;
 	};
-	return { seen, start };
+	const start = (service: string, cwd = home) => call({ op: "start", service, cwd });
+	const send = (service: string, session: string) => call({ op: "send", service, session });
+	return { seen, start, send };
 }
 
 test("a session that is slow to open does not hold the caller, and its answer still arrives", async () => {
@@ -52,6 +54,13 @@ test("a session that fails after the caller went on fails its agent", async () =
 	const { seen, start } = omp();
 	await start("codex");
 	await expect(seen.ended).rejects.toThrow("Not signed in");
+});
+
+test("a message that a session refuses tells the caller why and leaves no agent", async () => {
+	process.env.FAKE_CLAUDE = "archived";
+	const { seen, send } = omp();
+	await expect(send("claude", "session_0123456789")).rejects.toThrow("The session is archived");
+	expect(seen.closed).toBe(true);
 });
 
 test("a session that cannot open tells the caller why and leaves no agent", async () => {

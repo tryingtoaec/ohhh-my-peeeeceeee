@@ -40,10 +40,16 @@ function environment(): Record<string, string> {
 }
 
 function toolLine({ name = "tool", input = {} }: Block): string {
-	const detail = [input.description, input.command, input.file_path, input.pattern, input.prompt].find(
+	const detail = [input.description, input.command, input.file_path, input.pattern, input.prompt, input.text].find(
 		value => typeof value === "string",
 	) as string | undefined;
 	return detail ? `${name}: ${detail.split("\n")[0]?.slice(0, 120)}` : name;
+}
+
+function wordsOf({ type, name = "", text, input }: Block): string | undefined {
+	if (type === "text") return text;
+	const posted = type === "tool_use" && name.endsWith("__post_message") && input?.text;
+	return typeof posted === "string" ? posted : undefined;
 }
 
 export function parseTranscript(jsonl: string): Message[] {
@@ -58,10 +64,10 @@ export function parseTranscript(jsonl: string): Message[] {
 		if (model === "<synthetic>") continue;
 		const blocks: Block[] = typeof content === "string" ? [{ type: "text", text: content }] : content;
 		const text = blocks
-			.filter(block => block.type === "text")
-			.map(block => block.text ?? "")
+			.map(wordsOf)
+			.filter(words => words !== undefined)
 			.join("\n");
-		const tools = blocks.filter(block => block.type === "tool_use").map(toolLine);
+		const tools = blocks.filter(block => block.type === "tool_use" && wordsOf(block) === undefined).map(toolLine);
 		const at = Date.parse(entry.timestamp ?? "") || 0;
 		if (entry.type === "user") {
 			lastId = undefined;
