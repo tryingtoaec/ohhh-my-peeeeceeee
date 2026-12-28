@@ -142,12 +142,31 @@ test("the effort of a Claude session is changed with its own command, and starts
 	expect(seen.transcript).toBe("");
 });
 
-test("an effort that would be ignored is refused before anything is spent", async () => {
-	const { call } = omp();
-	await expect(call({ op: "start", service: "codex", effort: "low" })).rejects.toThrow("does not let anyone choose");
-	await expect(call({ op: "send", service: "claude", session: "session_0123456789", effort: "low" })).rejects.toThrow("use effort first");
-	expect(readFileSync(join(home, "calls"), "utf8")).toBe("");
+const THREAD = "0a1b2c3d-1111-4222-8333-444455556666";
+
+test("Codex takes its effort when it starts and with a message, and not on its own", async () => {
+	const { seen, call } = omp();
+	await call({ op: "start", service: "codex", effort: "low" });
+	await seen.ended;
+	await call({ op: "send", service: "codex", session: THREAD, effort: "high" });
+	await seen.ended;
+	await expect(call({ op: "effort", service: "codex", session: THREAD, effort: "low" })).rejects.toThrow("use send with effort");
+	const [start, send, ...more] = readFileSync(join(home, "calls"), "utf8").trim().split("\n");
+	expect(start).toContain("--effort low");
+	expect(send).toContain("resume");
+	expect(send).toContain("--effort high");
+	expect(more).toEqual([]);
 });
+
+test("a followed Codex session shows its conversation with its model and effort", async () => {
+	const { seen, call, close } = omp();
+	await call({ op: "follow", service: "codex", session: THREAD });
+	while (!seen.transcript.includes("Fix the roof")) await sleep(20);
+	await close();
+	expect(seen.transcript).toContain("Looking at the beams.");
+	expect(seen.transcript).toContain('"model":"GPT-6 Sol:high"');
+	expect(seen.transcript).not.toContain("Working on the roof.");
+}, 30_000);
 
 test("a session that is slow to open does not hold the caller, and its answer still arrives", async () => {
 	process.env.FAKE_CODEX = "slow";

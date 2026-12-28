@@ -258,6 +258,7 @@ export const claude: Cloud = {
 	async run(turn) {
 		const sentAt = Date.now();
 		const session = turn.session ?? (await create(turn));
+		if (turn.session && turn.effort) await claude.say(session, `/effort ${turn.effort}`, turn.signal);
 		if (turn.session) await claude.say(session, turn.text, turn.signal);
 		turn.opened(session);
 		let told = 0;

@@ -35,7 +35,7 @@ ONE COMMAND. Then you restart omp.
 | Follow one that already runs as an agent in omp         | yes                                     | yes   |
 | List the latest ones                                    | yes, without their ids                  | yes   |
 | Stop it                                                 | it is asked to stop                     | yes   |
-| Choose its effort, also while it runs                   | yes                                     | no    |
+| Choose its effort                                       | yes, also while it works                | yes, when it starts or with a message |
 
 It can also read and follow the threads of a Claude project, and its coordinator, when you give their session id.
 
@@ -44,9 +44,9 @@ It can also read and follow the threads of a Claude project, and its coordinator
 omp 19.4.9 or later, `git`, and the programs of the clouds you want, signed in with your plan:
 
 - **Claude Code.** Install [its GitHub app](https://github.com/apps/claude/installations/new) on the repositories it will work on, and run `claude` once in their folder so that it knows them.
-- **Codex** 0.175 or later, with [GitHub connected](https://chatgpt.com/codex).
+- **Codex** 0.175 or later, with [GitHub connected](https://chatgpt.com/codex). To choose its effort, 0.180 or later.
 
-Tried on Linux with omp 19.8, Claude Code 2.1.358 and Codex 0.177.3. On macOS the tests pass and nobody has tried the real thing yet. Windows does not work.
+Tried on Linux with omp 19.8, Claude Code 2.1.358 and Codex 0.180.0. On macOS the tests pass and nobody has tried the real thing yet. Windows does not work.
 
 ### Good to know
 

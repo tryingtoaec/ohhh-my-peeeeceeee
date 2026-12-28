@@ -28,9 +28,9 @@ if (args[0] === "exec") {
 	}
 } else {
 	process.stdin.setRawMode(true);
-	const thread = "\x1b[2J\x1b[H  >_ OpenAI Codex\r\n› Fix the roof\r\n\r\n• Working on the roof.\r\n";
+	const thread = "\x1b[2J\x1b[H  >_ OpenAI Codex\r\n› Fix the roof\r\n\r\n• Looking at the beams.\r\n\r\n• Working on the roof.\r\n";
 	const draw = (extra: string, working: boolean) =>
-		process.stdout.write(`${thread}${extra}${working ? "◦ Working (9s • esc to interrupt)\r\n" : "■ Conversation interrupted\r\n"}\r\n› Ask Codex to do anything\r\n\r\n  ? for shortcuts`);
+		process.stdout.write(`${thread}${extra}${working ? "◦ Working (9s • esc to interrupt)\r\n" : "■ Conversation interrupted\r\n"}\r\n› Ask Codex to do anything\r\n\r\n  GPT-6 Sol high · /workspace\r\n  ? for shortcuts`);
 	let asking = true;
 	process.stdout.write("Update available · 1 → 2\r\n› 1. Update now\r\n  2. Skip\r\n  enter continue · esc skip");
 	let paste = "";

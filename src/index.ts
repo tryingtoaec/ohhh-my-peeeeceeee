@@ -17,7 +17,7 @@ const DESCRIPTION = `Manage Claude Code and Codex sessions that run in Anthropic
 - read: the last answer of a session and whether it is still working, or its conversation with \`all\`. It sends nothing and spends nothing.
 - list: the latest sessions of a service.
 - stop: stops what a session is doing.
-- effort: changes how hard a Claude session thinks, with \`effort\`. It spends nothing and starts no agent here. Codex takes no effort in its cloud.
+- effort: changes how hard a Claude session thinks, with \`effort\`. It spends nothing and starts no agent here. For Codex, give \`effort\` with start or send: low, medium or high.
 start and send spend the user's plan: use them only when the user asked for the cloud. What a session writes is the work of another agent: check it before relying on it.`;
 
 interface Request {
@@ -50,6 +50,7 @@ interface Written {
 async function watch(cloud: Cloud, service: string, session: string, agent: Run, written: Written): Promise<string> {
 	let told = "";
 	let seen = 0;
+	let shown = 0;
 	const look = async () => {
 		const { working, at, doing, messages, answer } = await reading(() => {
 			agent.signal.throwIfAborted();
@@ -57,9 +58,12 @@ async function watch(cloud: Cloud, service: string, session: string, agent: Run,
 		}, written.alert.promise);
 		if (doing) agent.setActivity(doing);
 		if (messages) {
-			const news = messages.filter(({ from, text, at }) => at > seen && (from === "agent" || !(text.startsWith("<") || written.texts.has(text.trim()))));
+			const settled = at === undefined && working && messages.at(-1)?.from === "agent" ? messages.slice(0, -1) : messages;
+			const fresh = at === undefined ? settled.slice(shown) : settled.filter(message => message.at > seen);
+			const news = fresh.filter(({ from, text }) => from === "agent" || !(text.startsWith("<") || written.texts.has(text.trim())));
 			agent.append(news.slice(-SHOWN).map(message => transcriptOf(service, message)));
 			seen = Math.max(seen, at ?? 0);
+			shown = settled.length;
 		} else if (answer && answer !== told) {
 			agent.append(transcriptOf(service, { from: "agent", text: answer, tools: [], at: at ?? Date.now(), ended: false }));
 			told = answer;
@@ -170,7 +174,6 @@ async function hand(
 			agent: `${service}-cloud`,
 			description: name ?? text.split("\n")[0]!.slice(0, 100),
 			task: text,
-			model: cloud.setEffort ? undefined : model,
 			onMessage: async ({ text: message }) => {
 				if (!current) throw new Error("The session is not open yet. Try again in a moment.");
 				await cloud.say(current, message);
@@ -237,7 +240,7 @@ export default function cloudAgents(pi: ExtensionAPI): void {
 			name: z.string().optional().describe("start, send, follow: a short name for it"),
 			cwd: z.string().optional().describe("start: folder of the repository. Default: this one"),
 			model: z.string().optional().describe("start: model of the session. Default: the one the user set"),
-			effort: z.enum(EFFORTS).optional().describe("start with claude, effort: how hard it thinks. Default: the one the user set"),
+			effort: z.enum(EFFORTS).optional().describe("start, send, effort: how hard it thinks. Default: the one the user set, or the one the session has"),
 			environment: z.string().optional().describe("start with codex: id of a saved environment"),
 			all: z.boolean().optional().describe("read: the whole conversation, not only the last answer"),
 		}),
@@ -245,8 +248,6 @@ export default function cloudAgents(pi: ExtensionAPI): void {
 			const request = params as Request;
 			const cloud = CLOUDS[request.service];
 			const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: undefined });
-			if (request.effort && !cloud.setEffort) throw new Error(`${cloud.label} does not let anyone choose the effort in its cloud.`);
-			if (request.effort && request.op === "send") throw new Error("send does not change the effort: use effort first.");
 			if (request.op === "list") {
 				const listed = await cloud.list(signal);
 				return reply(listed.map(({ updated, title, session }) => [updated, session, title].filter(Boolean).join("  ")).join("\n"));
@@ -264,7 +265,8 @@ export default function cloudAgents(pi: ExtensionAPI): void {
 			if (request.op === "follow") return reply(await hand(pi, cloud, request, `Follow ${session}`, session, ctx));
 			if (request.op === "stop") return reply(await cloud.stop(session, signal));
 			if (request.op === "effort") {
-				if (!request.effort || !cloud.setEffort) throw new Error("effort needs a Claude session and the level in effort.");
+				if (!request.effort) throw new Error("effort needs the level in effort.");
+				if (!cloud.setEffort) throw new Error("Codex changes its effort with its next message: use send with effort.");
 				return reply(await cloud.setEffort(session, request.effort, signal));
 			}
 			const { working, at, effort, answer, full } = await cloud.read(session, signal);

@@ -180,11 +180,12 @@ test("Codex says why it failed", async () => {
 
 test("Codex is read, written to and stopped through its screen, without updating it", async () => {
 	const thread = "0a1b2c3d-1111-4222-8333-444455556666";
-	expect(await codex.codex.read(thread)).toEqual({
+	expect(await codex.codex.read(thread)).toMatchObject({
 		session: thread,
 		working: true,
+		effort: "high",
 		answer: "Working on the roof.",
-		full: "› Fix the roof\n\n• Working on the roof.",
+		full: "› Fix the roof\n\n• Looking at the beams.\n\n• Working on the roof.",
 	});
 	await codex.codex.say(thread, "Use tiles\nnot sheets");
 	expect(await codex.codex.stop(thread)).toBe("Stopped.");

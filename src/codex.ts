@@ -5,6 +5,7 @@ import { KEYS, Screen } from "./screen";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 const WORKING = /esc to interrupt/;
 const EXPAND = "\x05";
+const STATUS = /^ {2}(\S.*?) (default|minimal|low|medium|high|xhigh|max|ultra|persistent) · /m;
 
 interface Item {
 	type: string;
@@ -34,6 +35,20 @@ export function messageOf(item: Item): Message | undefined {
 	return undefined;
 }
 
+function blocksOf(body: string[]): Message[] {
+	const messages: Message[] = [];
+	let open = false;
+	for (const line of body) {
+		if (/^[›•] /.test(line)) {
+			open = !/^• Model changed to /.test(line);
+			if (open) messages.push({ from: line[0] === "›" ? "person" : "agent", text: line.slice(2), tools: [], at: 0, ended: false });
+		} else if (line && !line.startsWith("  ")) open = false;
+		else if (/^ {2}Worked for /.test(line)) open = false;
+		else if (open) messages.at(-1)!.text += `\n${line.slice(2)}`;
+	}
+	return messages.map(message => ({ ...message, text: message.text.trim() }));
+}
+
 export function parseScreen(screen: string): Omit<Conversation, "session"> {
 	const lines = screen.split("\n").map(line => line.trimEnd());
 	const composer = lines.findLastIndex(line => line.startsWith("› "));
@@ -49,7 +64,14 @@ export function parseScreen(screen: string): Omit<Conversation, "session"> {
 			answer.push(line.slice(2));
 		}
 	}
+	const status = lines.slice(composer + 1).join("\n").match(STATUS);
+	const model = status?.[1];
+	const effort = status?.[2] === "default" ? undefined : status?.[2];
+	const messages = blocksOf(body).map(message => ({ ...message, model, effort }));
 	return {
+		effort,
+		messages,
+		doing: messages.findLast(({ from }) => from === "agent")?.text.split("\n")[0],
 		working: WORKING.test(lines.slice(Math.max(0, composer - 8)).join("\n")),
 		answer: answer.join("\n").trim(),
 		full: body.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
@@ -101,12 +123,13 @@ async function openThread(session: string, signal?: AbortSignal): Promise<Screen
 	return screen;
 }
 
-async function execute({ text, session, cwd, model, environment: saved, signal, opened, said }: Turn): Promise<string> {
+async function execute({ text, session, cwd, model, effort, environment: saved, signal, opened, said }: Turn): Promise<string> {
 	const command = ["codex", "exec"];
 	if (session) command.push("resume");
 	command.push("--cloud", "--skip-git-repo-check", "--json");
 	if (!session && saved) command.push("--env", saved);
 	if (!session && model) command.push("--model", model);
+	if (effort) command.push("--effort", effort);
 	if (session) command.push(session);
 	command.push("-");
 	const running = Bun.spawn(command, {
@@ -163,6 +186,7 @@ export const codex: Cloud = {
 			turn.signal.throwIfAborted();
 			const busy = error instanceof Error && /already has an active turn/.test(error.message);
 			if (!session || !busy) throw error;
+			if (turn.effort) throw new Error("Codex is working, and its effort only changes with a message sent once it ends. Nothing was sent.");
 			await codex.say(session, turn.text, turn.signal);
 			turn.opened(session);
 			const thread = session;
