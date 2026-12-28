@@ -76,7 +76,8 @@ export function parseTranscript(jsonl: string): Message[] {
 			if (text) messages.push({ from: "person", text, tools: [], at, ended: false });
 			continue;
 		}
-		const ended = Boolean(stop_reason) && stop_reason !== "tool_use" && stop_reason !== "pause_turn";
+		const closed = blocks.some(({ type, name }) => type === "tool_use" && name?.endsWith("__no_reply_needed"));
+		const ended = closed || (Boolean(stop_reason) && stop_reason !== "tool_use" && stop_reason !== "pause_turn");
 		const last = messages.at(-1);
 		if (id !== undefined && id === lastId && last) {
 			last.text = [last.text, text].filter(Boolean).join("\n");
@@ -291,6 +292,7 @@ export const claude: Cloud = {
 			at: last?.at,
 			effort: messages.findLast(({ effort }) => effort)?.effort,
 			doing: step?.tools.at(-1) ?? step?.text.split("\n")[0],
+			messages,
 			working: last !== undefined && !last.ended && Date.now() - last.at < QUIET,
 			answer: messages.findLast(({ from, text }) => from === "agent" && text)?.text ?? "",
 			full: describe(messages),

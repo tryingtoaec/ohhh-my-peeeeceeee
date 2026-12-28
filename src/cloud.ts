@@ -17,6 +17,7 @@ export interface Conversation {
 	at?: number;
 	effort?: string;
 	doing?: string;
+	messages?: Message[];
 	answer: string;
 	full: string;
 }
@@ -107,14 +108,9 @@ export function gate(places: number): <T>(use: () => Promise<T>) => Promise<T> {
 	};
 }
 
-export async function follow<T>(
-	look: () => Promise<T | undefined>,
-	signal: AbortSignal,
-	first = 10_000,
-	longest = 180_000,
-): Promise<T> {
+export async function follow<T>(look: () => Promise<T | undefined>, signal: AbortSignal, first = 10_000): Promise<T> {
 	let failures = 0;
-	for (let wait = first; ; wait = Math.min(wait * 1.5, longest)) {
+	for (let wait = first; ; wait = Math.min(wait * 1.5, 180_000)) {
 		await pause(wait, signal);
 		try {
 			const found = await look();

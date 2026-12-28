@@ -26,7 +26,7 @@ afterEach(() => quick.mockRestore());
 
 function omp() {
 	const schema: unknown = new Proxy(() => schema, { get: () => schema, apply: () => schema });
-	const seen = { ended: Promise.resolve(""), closed: false, transcript: "", agents: 0, shutdown: false };
+	const seen = { ended: Promise.resolve(""), closed: false, transcript: "", agents: 0, shutdown: false, write: async (_message: { text: string }) => {} };
 	const entries: object[] = [];
 	const cancel = new AbortController();
 	let tool!: { execute(...args: unknown[]): Promise<{ content: { text: string }[] }> };
@@ -42,7 +42,8 @@ function omp() {
 		cwd: home,
 		agent: { kind: "main" },
 		sessionManager: { getBranch: () => [...entries] },
-		async startAgent(_spec: unknown, run: (agent: object) => Promise<string>) {
+		async startAgent(spec: { onMessage: typeof seen.write }, run: (agent: object) => Promise<string>) {
+			seen.write = spec.onMessage;
 			const append = (said: unknown) => (seen.transcript += JSON.stringify(said));
 			seen.agents++;
 			seen.ended = run({ id: "Fake", signal: cancel.signal, append, setActivity() {}, isShutdown: () => seen.shutdown });
@@ -80,6 +81,34 @@ test("following a session shows it as an agent, writes nothing to it, and is ove
 	await reopen();
 	expect(seen.agents).toBe(1);
 });
+
+test("a followed session shows its conversation, and a message to it is not shown twice", async () => {
+	const now = Date.now();
+	const line = (type: string, ago: number, message: object) =>
+		JSON.stringify({ type, remoteSourced: true, timestamp: new Date(now - ago).toISOString(), message });
+	const said = (id: string, ...content: object[]) => ({ id, model: "opus", stop_reason: "tool_use", content });
+	const before = [
+		line("user", 9000, { content: "Fix the roof" }),
+		line("assistant", 8000, said("m1", { type: "text", text: "Climbing up." })),
+		line("assistant", 7000, said("m2", { type: "tool_use", name: "Bash", input: { command: "ls" } })),
+	];
+	writeFileSync(join(home, "conversation.jsonl"), before.join("\n"));
+	const { seen, call, close } = omp();
+	await call({ op: "follow", service: "claude", session: "session_0123456789" });
+	while (!seen.transcript.includes("Climbing up.")) await sleep(20);
+	expect(seen.transcript).toContain('"role":"user","content":"Fix the roof"');
+
+	const after = [
+		line("user", 100, { content: "And the door" }),
+		line("assistant", 50, said("m3", { type: "text", text: "Door done." }, { type: "tool_use", name: "mcp__hub__no_reply_needed", input: {} })),
+	];
+	writeFileSync(join(home, "conversation.jsonl"), [...before, ...after].join("\n"));
+	await seen.write({ text: "And the door" });
+	while (!seen.transcript.includes("Door done.")) await sleep(20);
+	expect(seen.transcript).not.toContain("And the door");
+	expect(seen.transcript.split("Climbing up.")).toHaveLength(2);
+	await close();
+}, 30_000);
 
 test("a session that was still working when omp closed is followed again when it opens", async () => {
 	conversation("tool_use", Date.now());

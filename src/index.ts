@@ -1,11 +1,12 @@
 import type { ExtensionAgentMessage, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { claude } from "./claude";
-import { type Cloud, type Effort, EFFORTS, follow, gate, type Message, repositoryOf, tail, type Turn } from "./cloud";
+import { type Cloud, type Effort, EFFORTS, gate, type Message, pause, repositoryOf, tail, type Turn } from "./cloud";
 import { codex } from "./codex";
 
 const CLOUDS = { claude, codex };
 const OPENING = 10_000;
 const RESTED = 10 * 60_000;
+const SHOWN = 40;
 const FOLLOWED = "cloud-agents";
 const reading = gate(2);
 
@@ -41,32 +42,56 @@ interface Followed {
 
 type Run = Parameters<Parameters<NonNullable<ExtensionContext["startAgent"]>>[1]>[0];
 
-async function watch(cloud: Cloud, service: string, session: string, agent: Run): Promise<string> {
+interface Written {
+	texts: Set<string>;
+	alert: PromiseWithResolvers<void>;
+}
+
+async function watch(cloud: Cloud, service: string, session: string, agent: Run, written: Written): Promise<string> {
 	let told = "";
+	let seen = 0;
 	const look = async () => {
-		const { working, at, doing, answer } = await reading(() => {
+		const { working, at, doing, messages, answer } = await reading(() => {
 			agent.signal.throwIfAborted();
 			return cloud.read(session, agent.signal);
 		});
 		if (doing) agent.setActivity(doing);
-		if (answer && answer !== told) {
+		if (messages) {
+			const settled = working && messages.at(-1)?.from === "agent" ? messages.slice(0, -1) : messages;
+			const news = settled.filter(({ from, text, at }) => at > seen && (from === "agent" || !(text.startsWith("<") || written.texts.has(text.trim()))));
+			agent.append(news.slice(-SHOWN).map(message => transcriptOf(service, message)));
+			seen = Math.max(seen, settled.at(-1)?.at ?? 0);
+		} else if (answer && answer !== told) {
 			agent.append(transcriptOf(service, { from: "agent", text: answer, tools: [], at: at ?? Date.now(), ended: false }));
 			told = answer;
 		}
 		const rested = !working && (at === undefined || Date.now() - at > RESTED);
 		return rested ? answer || "It has written nothing yet." : undefined;
 	};
-	try {
-		const found = await look();
-		if (found !== undefined) return found;
-	} catch {
-		agent.signal.throwIfAborted();
-		return follow(look, agent.signal, 5_000, RESTED);
+	let failures = 0;
+	let wait = 80_000;
+	for (;;) {
+		try {
+			const found = await look();
+			if (found !== undefined) return found;
+			failures = 0;
+			wait = Math.min(wait * 1.5, RESTED);
+		} catch (error) {
+			agent.signal.throwIfAborted();
+			if (++failures === 3) throw error;
+			wait = 5_000;
+		}
+		const { alert } = written;
+		if (await Promise.race([pause(wait, agent.signal), alert.promise.then(() => true)])) {
+			written.alert = Promise.withResolvers();
+			wait = 10_000;
+			await pause(wait, agent.signal);
+		}
 	}
-	return follow(look, agent.signal, 120_000, RESTED);
 }
 
-function transcriptOf(service: string, { text, tools, at, model }: Message): ExtensionAgentMessage {
+function transcriptOf(service: string, { from, text, tools, at, model }: Message): ExtensionAgentMessage {
+	if (from === "person") return { role: "user", content: text, timestamp: at || Date.now() };
 	return {
 		role: "assistant",
 		content: [{ type: "text", text: [text, ...tools.map(tool => `[${tool}]`)].filter(Boolean).join("\n") }],
@@ -100,6 +125,7 @@ async function hand(
 	const ready = Promise.withResolvers<string>();
 	let waiting = true;
 	let current = session;
+	const written: Written = { texts: new Set(), alert: Promise.withResolvers() };
 	const note = (ended?: boolean) => {
 		if (current) pi.appendEntry<Followed>(FOLLOWED, { service, session: current, name, ended });
 	};
@@ -149,13 +175,15 @@ async function hand(
 			onMessage: async ({ text: message }) => {
 				if (!current) throw new Error("The session is not open yet. Try again in a moment.");
 				await cloud.say(current, message);
+				written.texts.add(message.trim());
+				written.alert.resolve();
 			},
 			onFollowUp: ({ text: message }, run) => noted(run, turn(message, run)),
 		},
 		async run => {
 			if (request.op === "follow" && session) {
 				note();
-				return noted(run, watch(cloud, service, session, run));
+				return noted(run, watch(cloud, service, session, run, written));
 			}
 			try {
 				return await noted(run, turn(text, run));
