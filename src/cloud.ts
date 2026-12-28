@@ -89,13 +89,17 @@ export async function pause(milliseconds: number, signal?: AbortSignal): Promise
 	}
 }
 
-export function gate(places: number): <T>(use: () => Promise<T>) => Promise<T> {
+export function gate(places: number): <T>(use: () => Promise<T>, urgent?: Promise<void>) => Promise<T> {
 	const waiting: (() => void)[] = [];
-	return async use => {
+	return async (use, urgent) => {
 		if (places > 0) places--;
 		else {
 			const { promise, resolve } = Promise.withResolvers<void>();
 			waiting.push(resolve);
+			urgent?.then(() => {
+				const place = waiting.indexOf(resolve);
+				if (place > 0) waiting.unshift(...waiting.splice(place, 1));
+			});
 			await promise;
 		}
 		try {

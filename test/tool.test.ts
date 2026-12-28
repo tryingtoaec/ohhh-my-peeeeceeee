@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gate } from "../src/cloud";
 import cloudAgents from "../src/index";
 
 const path = process.env.PATH;
@@ -82,6 +83,20 @@ test("following a session shows it as an agent, writes nothing to it, and is ove
 	expect(seen.agents).toBe(1);
 });
 
+test("the session someone writes to is read before the ones that were waiting", async () => {
+	const through = gate(1);
+	const first = Promise.withResolvers<void>();
+	const alert = Promise.withResolvers<void>();
+	const order: string[] = [];
+	const read = (name: string, urgent?: Promise<void>) => through(async () => void order.push(name), urgent);
+	const all = [through(() => first.promise), read("a"), read("b"), read("written to", alert.promise)];
+	alert.resolve();
+	await sleep(1);
+	first.resolve();
+	await Promise.all(all);
+	expect(order).toEqual(["written to", "a", "b"]);
+});
+
 test("a followed session shows its conversation, and a message to it is not shown twice", async () => {
 	const now = Date.now();
 	const line = (type: string, ago: number, message: object) =>
@@ -101,7 +116,7 @@ test("a followed session shows its conversation, and a message to it is not show
 
 	const after = [
 		line("user", 100, { content: "And the door" }),
-		line("assistant", 50, said("m3", { type: "text", text: "Door done." }, { type: "tool_use", name: "mcp__hub__no_reply_needed", input: {} })),
+		line("assistant", 50, said("m3", { type: "tool_use", name: "mcp__hub__post_message", input: { text: "Door done." } })),
 	];
 	writeFileSync(join(home, "conversation.jsonl"), [...before, ...after].join("\n"));
 	await seen.write({ text: "And the door" });

@@ -54,13 +54,12 @@ async function watch(cloud: Cloud, service: string, session: string, agent: Run,
 		const { working, at, doing, messages, answer } = await reading(() => {
 			agent.signal.throwIfAborted();
 			return cloud.read(session, agent.signal);
-		});
+		}, written.alert.promise);
 		if (doing) agent.setActivity(doing);
 		if (messages) {
-			const settled = working && messages.at(-1)?.from === "agent" ? messages.slice(0, -1) : messages;
-			const news = settled.filter(({ from, text, at }) => at > seen && (from === "agent" || !(text.startsWith("<") || written.texts.has(text.trim()))));
+			const news = messages.filter(({ from, text, at }) => at > seen && (from === "agent" || !(text.startsWith("<") || written.texts.has(text.trim()))));
 			agent.append(news.slice(-SHOWN).map(message => transcriptOf(service, message)));
-			seen = Math.max(seen, settled.at(-1)?.at ?? 0);
+			seen = Math.max(seen, at ?? 0);
 		} else if (answer && answer !== told) {
 			agent.append(transcriptOf(service, { from: "agent", text: answer, tools: [], at: at ?? Date.now(), ended: false }));
 			told = answer;
