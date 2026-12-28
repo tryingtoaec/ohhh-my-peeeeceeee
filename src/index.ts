@@ -60,7 +60,9 @@ async function watch(cloud: Cloud, service: string, session: string, agent: Run,
 		if (messages) {
 			const settled = at === undefined && working && messages.at(-1)?.from === "agent" ? messages.slice(0, -1) : messages;
 			const fresh = at === undefined ? settled.slice(shown) : settled.filter(message => message.at > seen);
-			const news = fresh.filter(({ from, text }) => from === "agent" || !(text.startsWith("<") || written.texts.has(text.trim())));
+			const news = fresh.filter(({ from, text, tools }) =>
+				from === "agent" ? text || tools.length > 0 : !(text.startsWith("<") || written.texts.has(text.trim())),
+			);
 			agent.append(news.slice(-SHOWN).map(message => transcriptOf(service, message)));
 			seen = Math.max(seen, at ?? 0);
 			shown = settled.length;
@@ -97,7 +99,7 @@ function transcriptOf(service: string, { from, text, tools, at, model, effort }:
 	if (from === "person") return { role: "user", content: text, timestamp: at || Date.now() };
 	return {
 		role: "assistant",
-		content: [{ type: "text", text: [text, ...tools.map(tool => `[${tool}]`)].filter(Boolean).join("\n") }],
+		content: [{ type: "text", text: [text, ...tools.map(tool => `→ ${tool}`)].filter(Boolean).join("\n") }],
 		api: "external",
 		provider: service,
 		model: [model ?? service, effort].filter(Boolean).join(":"),

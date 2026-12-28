@@ -44,7 +44,9 @@ function toolLine({ name = "tool", input = {} }: Block): string {
 	const detail = [input.description, input.command, input.file_path, input.pattern, input.prompt, input.text].find(
 		value => typeof value === "string",
 	) as string | undefined;
-	return detail ? `${name}: ${detail.split("\n")[0]?.slice(0, 120)}` : name;
+	const plain = name.replace(/^mcp__.+?__/, "").replaceAll("_", " ");
+	const first = detail?.trim().split("\n")[0] ?? "";
+	return first ? `${plain}: ${first.length > 160 ? `${first.slice(0, 160)}…` : first}` : plain;
 }
 
 function wordsOf({ type, name = "", text, input }: Block): string | undefined {
@@ -68,7 +70,9 @@ export function parseTranscript(jsonl: string): Message[] {
 			.map(wordsOf)
 			.filter(words => words !== undefined)
 			.join("\n");
-		const tools = blocks.filter(block => block.type === "tool_use" && wordsOf(block) === undefined).map(toolLine);
+		const tools = blocks
+			.filter(block => block.type === "tool_use" && wordsOf(block) === undefined && !block.name?.endsWith("__no_reply_needed"))
+			.map(toolLine);
 		const at = Date.parse(entry.timestamp ?? "") || 0;
 		if (entry.type === "user") {
 			if (/^<(?:command-name|local-command)/.test(text)) continue;

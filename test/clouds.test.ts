@@ -67,7 +67,18 @@ test("what a thread of a Claude project posts to the person is something it said
 	const use = (name: string, text: string) => ({ type: "tool_use", name, input: { text } });
 	const step = [use("mcp__project__message_thread", "Merge it.\nThen rest."), use("mcp__project__post_message", "It is 196 m2.\nIt slopes.")];
 	const [message] = claude.parseTranscript(remote("assistant", "00:01", agent("m1", "tool_use", ...step)));
-	expect(message).toMatchObject({ text: "It is 196 m2.\nIt slopes.", tools: ["mcp__project__message_thread: Merge it."] });
+	expect(message).toMatchObject({ text: "It is 196 m2.\nIt slopes.", tools: ["message thread: Merge it."] });
+});
+
+test("the steps of a project thread are told plainly, and closing a turn in silence is not one", () => {
+	const [sent, closed] = claude.parseTranscript(
+		[
+			remote("assistant", "00:01", agent("m1", "tool_use", { type: "tool_use", name: "mcp__hub__message_thread", input: { text: "Go on." } })),
+			remote("assistant", "00:02", agent("m2", "tool_use", { type: "tool_use", name: "mcp__hub__no_reply_needed", input: {} })),
+		].join("\n"),
+	);
+	expect(sent).toMatchObject({ tools: ["message thread: Go on."], ended: false });
+	expect(closed).toMatchObject({ text: "", tools: [], ended: true });
 });
 
 test("an earlier answer is never taken for the answer to a new message", () => {
