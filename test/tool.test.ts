@@ -29,7 +29,7 @@ function omp() {
 	const schema: unknown = new Proxy(() => schema, { get: () => schema, apply: () => schema });
 	const seen = { ended: Promise.resolve(""), closed: false, transcript: "", agents: 0, shutdown: false, write: async (_message: { text: string }) => {} };
 	const entries: object[] = [];
-	const cancel = new AbortController();
+	let cancel = new AbortController();
 	let tool!: { execute(...args: unknown[]): Promise<{ content: { text: string }[] }> };
 	let opened!: (event: object, ctx: object) => Promise<void>;
 	cloudAgents({
@@ -58,7 +58,11 @@ function omp() {
 	};
 	const start = (service: string, cwd = home) => call({ op: "start", service, cwd });
 	const send = (service: string, session: string) => call({ op: "send", service, session });
-	const reopen = () => opened({}, ctx);
+	const reopen = () => {
+		seen.shutdown = false;
+		cancel = new AbortController();
+		return opened({}, ctx);
+	};
 	const close = async () => {
 		seen.shutdown = true;
 		cancel.abort();
@@ -133,6 +137,7 @@ test("a session that was still working when omp closed is followed again when it
 	await close();
 	await reopen();
 	expect(seen.agents).toBe(2);
+	await close();
 });
 
 test("the effort of a Claude session is changed with its own command, and starts no agent", async () => {
@@ -140,6 +145,65 @@ test("the effort of a Claude session is changed with its own command, and starts
 	await call({ op: "effort", service: "claude", session: "session_0123456789", effort: "medium" });
 	expect(readFileSync(join(home, "calls"), "utf8")).toBe("say --cloud=session_0123456789 /effort medium\n");
 	expect(seen.transcript).toBe("");
+});
+
+test("Dot lists names without previews, and separates the last answer from the visible chat", async () => {
+	const { call } = omp();
+	const list = await call({ service: "dot", op: "list" });
+	expect(list).toBe("Available  Atlas  /dot (primary)\nWorking  Review");
+	expect(await call({ service: "dot", op: "read" })).toBe("Atlas · idle\n\nEarlier answer\nContinued.");
+	const all = await call({ service: "dot", op: "read", session: "Review", all: true });
+	expect(all).toBe("Review · idle\n\n08:30 you: First [Read 08:31]\n\n08:32 dot: Earlier answer\nContinued.");
+	expect(readFileSync(join(home, "calls"), "utf8")).toBe("");
+});
+
+test("a Dot send needs a new receipt, ignores the old answer and sends a long paste once", async () => {
+	const { seen, call } = omp();
+	const text = Array.from({ length: 450 }, (_, i) => `Línea ${i} — ${"entrega completa ".repeat(9)}fin`).join("\n");
+	expect(await call({ service: "dot", op: "send", text })).toStartWith("Delivered to Dot Atlas.");
+	expect(await seen.ended).toBe("Reply to your message");
+	expect(seen.transcript).not.toContain("Earlier answer");
+	expect(readFileSync(join(home, "calls"), "utf8")).toBe(`sent to Atlas ${JSON.stringify(text)}\n`);
+});
+
+test("a Dot that loses its receipt is never sent the same message again", async () => {
+	process.env.FAKE_CODEX = "uncertain";
+	const { send } = omp();
+	await expect(send("dot", "Atlas")).rejects.toThrow("delivery unconfirmed");
+	expect(readFileSync(join(home, "calls"), "utf8")).toBe('sent to Atlas "Fix the roof"\n');
+});
+
+test("Dot fails closed on a changed or ambiguous recipient, terminal input and unsupported operations", async () => {
+	const { call, send } = omp();
+	await expect(send("dot", "At")).rejects.toThrow("exact, unique name");
+	process.env.FAKE_CODEX = "duplicate";
+	await expect(send("dot", "Atlas")).rejects.toThrow("ambiguous");
+	process.env.FAKE_CODEX = "wrong room";
+	await expect(call({ service: "dot", op: "send", text: "Hello\x1b[201~\r" })).rejects.toThrow("control sequence");
+	await expect(call({ service: "dot", op: "send", text: "/quit" })).rejects.toThrow("plain text");
+	await expect(call({ service: "dot", op: "send", model: "other" })).rejects.toThrow("only supports");
+	for (const op of ["start", "stop", "effort"]) await expect(call({ service: "dot", op })).rejects.toThrow("only supports");
+	await expect(send("dot", "Atlas")).rejects.toThrow("Nothing sent");
+	expect(readFileSync(join(home, "calls"), "utf8")).toBe("");
+}, 10_000);
+
+test("Dot follow waits for a new answer without replaying private history or sending", async () => {
+	process.env.FAKE_CODEX = "follow";
+	const { call, seen } = omp();
+	expect(await call({ service: "dot", op: "follow" })).toStartWith("Following Dot Atlas.");
+	expect(await seen.ended).toBe("A new reply");
+	expect(seen.transcript).not.toContain("Earlier answer");
+	expect(readFileSync(join(home, "calls"), "utf8")).toBe("");
+});
+
+test("Dot resumes from its last observed message, including a reply received while omp was closed", async () => {
+	const { call, seen, close, reopen } = omp();
+	await call({ service: "dot", op: "follow" });
+	await close();
+	process.env.FAKE_CODEX = "new reply";
+	await reopen();
+	expect(await seen.ended).toBe("While you were away");
+	expect(readFileSync(join(home, "calls"), "utf8")).toBe("");
 });
 
 const THREAD = "0a1b2c3d-1111-4222-8333-444455556666";

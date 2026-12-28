@@ -26,6 +26,48 @@ if (args[0] === "exec") {
 	]) {
 		console.log(JSON.stringify(event));
 	}
+} else if (args.includes("tui_dots")) {
+	process.stdin.setRawMode(true);
+	const draw = (text: string) => process.stdout.write("\x1b[2J\x1b[H" + text.replaceAll("\n", "\r\n"));
+	const name = mode === "duplicate" ? "Atlas" : "Review";
+	let target = "";
+	let pasted = "";
+	let input = "";
+	let lines = "    08:30 you │ First\n              │ Read 08:31\n    08:32 dot │ Earlier answer\n              │ Continued.";
+	if (mode === "new reply") lines += "\n    09:00 dot │ While you were away";
+	const chat = (draft = "Ask Codex to do anything", state = "idle") =>
+		draw(`● ${target} · ${state}\n${lines}\n\n› ${draft}\n\n  ${target}\n  ← for agents · ? for shortcuts · Dot · ${state} · ^/ to switch · ^c to close`);
+	draw(">_ OpenAI Codex\n› Ask Codex to do anything\n  ← for agents · ? for shortcuts");
+	process.stdin.on("data", data => {
+		const key = data.toString();
+		if (key === "\x1b[D" || key.startsWith("\x1b[H")) {
+			target = key.includes("\x1b[B") ? name : "Atlas";
+			draw(`  Agent command center  Group: Project\n  ${target === "Atlas" ? "›" : " "} ◈ Atlas  /dot    Available   1h ago │ Private preview\n  ${target !== "Atlas" ? "›" : " "} ◈ ${name}    Working   now\n  ? help · enter open Dot`);
+		} else if (key === "\r" && !input) {
+			if (!pasted) {
+				chat();
+				if (mode === "follow") setTimeout(() => { lines += "\n    08:50 dot │ A new reply"; chat(); }, 80);
+			} else {
+				note(`sent to ${target} ${JSON.stringify(pasted)}`);
+				lines += `\n    08:42 you │ ${pasted.replaceAll("\n", "\n              │ ")}\n              │ Sending…`;
+				chat();
+				setTimeout(() => {
+					if (mode === "uncertain") return draw("■ Delivery unconfirmed. Private preview");
+					lines = lines.replace("Sending…", "Delivered");
+					chat();
+					setTimeout(() => { lines += "\n    08:43 dot │ Reply to your message"; chat(); }, 50);
+				}, 30);
+			}
+		} else {
+			input += key;
+			if (!input.endsWith("\x1b[201~")) return;
+			pasted = input.slice(6, -6);
+			input = "";
+			const count = Array.from(pasted).length;
+			chat(count > 1000 ? `[Pasted Content ${count} chars]` : pasted.replaceAll("\n", "\n  "));
+			if (mode === "wrong room") draw("● Review · idle\n› Ask Codex to do anything\n  Review\n  ^c to close\n■ Delivery unconfirmed");
+		}
+	});
 } else {
 	process.stdin.setRawMode(true);
 	const thread = "\x1b[2J\x1b[H  >_ OpenAI Codex\r\n› Fix the roof\r\n\r\n• Looking at the beams.\r\n\r\n• Working on the roof.\r\n";

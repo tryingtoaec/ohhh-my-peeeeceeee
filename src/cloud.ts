@@ -37,7 +37,8 @@ export interface Turn {
 	effort?: Effort;
 	environment?: string;
 	signal: AbortSignal;
-	opened(session: string): void;
+	cursor?: string;
+	opened(session: string, cursor?: string): void;
 	said(messages: Message[]): void;
 }
 

@@ -39,6 +39,16 @@ ONE COMMAND. Then you restart omp.
 
 It can also read and follow the threads of a Claude project, and its coordinator, when you give their session id.
 
+### Talk to your Dot
+
+With Codex 0.180.0 signed in to ChatGPT, ask omp to list your Dots, read one, send a message or follow it. `cloud_agents` takes `service: "dot"` and `op: "list"`, `"read"`, `"send"` or `"follow"`. Omit `session` for the primary Dot or use an exact, unique name from the list.
+
+- `read` shows the latest reply. `all: true` shows the recent messages Codex displayed, not the full archive. Opening a conversation can mark it read.
+- `send` takes plain `text`. It checks the recipient and waits for a delivery receipt. If the receipt is missing, **read before trying again**. It never retries a send.
+- `follow` waits for the next reply without sending anything. Reopening omp resumes listening, not sending. Cancelling detaches; it doesn't stop work already handed off.
+
+This uses the experimental Dot view in a separate local Codex terminal. No browser, change to your shared server, or model or effort switch. A message is not proof that a cloud task started.
+
 ### What you need
 
 omp 19.4.9 or later, `git`, and the programs of the clouds you want, signed in with your plan:

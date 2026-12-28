@@ -23,7 +23,7 @@ interface Event {
 	error?: { message?: string };
 }
 
-function environment(): Record<string, string> {
+export function environment(): Record<string, string> {
 	return environmentWithout(/^(OPENAI_|CODEX_(?!HOME$)|CI$)/);
 }
 
