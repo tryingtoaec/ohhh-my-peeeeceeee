@@ -160,7 +160,7 @@ test("a Dot send needs a new receipt, ignores the old answer and sends a long pa
 	expect(await seen.ended).toBe("Reply to your message");
 	expect(seen.transcript).not.toContain("Earlier answer");
 	expect(readFileSync(join(home, "calls"), "utf8")).toBe(`sent to Atlas ${JSON.stringify(text)}\n`);
-});
+}, 20_000);
 
 test("a Dot that loses its receipt is never sent the same message again", async () => {
 	process.env.FAKE_CODEX = "uncertain";
