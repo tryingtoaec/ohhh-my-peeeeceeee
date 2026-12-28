@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gate } from "../src/cloud";
 import cloudAgents from "../src/index";
+import { Screen } from "../src/screen";
 
 const path = process.env.PATH;
 const sleep = Bun.sleep;
@@ -156,7 +157,10 @@ test("Dot lists names without previews, and separates the last answer from the v
 test("a Dot send needs a new receipt, ignores the old answer and sends a long paste once", async () => {
 	const { seen, call } = omp();
 	const text = Array.from({ length: 450 }, (_, i) => `Línea ${i} — ${"entrega completa ".repeat(9)}fin`).join("\n");
-	expect(await call({ service: "dot", op: "send", text })).toStartWith("Delivered to Dot Atlas.");
+	using views = spyOn(Screen.prototype, "text");
+	const delivery = await call({ service: "dot", op: "send", text });
+	const view = String(views.mock.results.at(-1)?.value);
+	expect(delivery, `Last terminal frame (${view.length} chars): ${view.slice(-450)}`).toStartWith("Delivered to Dot Atlas.");
 	expect(await seen.ended).toBe("Reply to your message");
 	expect(seen.transcript).not.toContain("Earlier answer");
 	expect(readFileSync(join(home, "calls"), "utf8")).toBe(`sent to Atlas ${JSON.stringify(text)}\n`);

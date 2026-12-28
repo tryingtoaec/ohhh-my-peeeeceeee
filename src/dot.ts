@@ -107,13 +107,7 @@ async function send(screen: Screen, name: string, before: Room, input: string): 
 	for (const _ of text) count++;
 	if (count > 1_048_576) throw new Error("Message exceeds the Codex input limit. Nothing sent.");
 	const expected = compact(text);
-	const paste = Buffer.from(`\x1b[200~${text}\x1b[201~`);
-	const chunk = 1022;
-	for (let offset = 0; offset < paste.length; offset += chunk) {
-		if (offset) await Bun.sleep(2);
-		if (screen.ended) throw new Error("Codex closed during paste. Nothing sent.");
-		screen.type(paste.subarray(offset, offset + chunk));
-	}
+	screen.type(`\x1b[200~${text}\x1b[201~`);
 	const pasted = await screen.until(view => {
 		const current = room(view, name);
 		if (!current) throw new Error("The Dot conversation changed. Nothing sent.");

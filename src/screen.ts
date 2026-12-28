@@ -34,7 +34,7 @@ export class Screen {
 		return this.#ended;
 	}
 
-	type(text: string | Uint8Array): void {
+	type(text: string): void {
 		if (!this.#ended) this.#process.terminal?.write(text);
 	}
 
