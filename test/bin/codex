@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, watchFile } from "node:fs";
 
 const args = process.argv.slice(2);
 const note = (line: string) => appendFileSync(`${process.env.FAKE_HOME}/calls`, `${line}\n`);
@@ -7,8 +7,7 @@ const mode = process.env.FAKE_CODEX ?? "";
 
 if (args[0] === "exec") {
 	note(`${args.join(" ")} < ${await Bun.stdin.text()}`);
-	if (mode.startsWith("slow")) await Bun.sleep(600);
-	if (mode === "slow and signed out") {
+	if (mode === "signed out") {
 		console.error("Not signed in");
 		process.exit(1);
 	}
@@ -28,6 +27,7 @@ if (args[0] === "exec") {
 	}
 } else if (args.includes("tui_dots")) {
 	process.stdin.setRawMode(true);
+	process.stdin.setEncoding("utf8");
 	const draw = (text: string) => process.stdout.write("\x1b[2J\x1b[H" + text.replaceAll("\n", "\r\n"));
 	const name = mode === "duplicate" ? "Atlas" : "Review";
 	let target = "";
@@ -45,8 +45,15 @@ if (args[0] === "exec") {
 			draw(`  Agent command center  Group: Project\n  ${target === "Atlas" ? "›" : " "} ◈ Atlas  /dot    Available   1h ago │ Private preview\n  ${target !== "Atlas" ? "›" : " "} ◈ ${name}    Working   now\n  ? help · enter open Dot`);
 		} else if (key === "\r" && !input) {
 			if (!pasted) {
+				if (mode === "follow") {
+					const file = `${process.env.FAKE_HOME}/reply`;
+					watchFile(file, { interval: 20 }, stat => {
+						if (!stat.size) return;
+						lines += `\n    08:50 dot │ ${readFileSync(file, "utf8")}`;
+						chat();
+					});
+				}
 				chat();
-				if (mode === "follow") setTimeout(() => { lines += "\n    08:50 dot │ A new reply"; chat(); }, 80);
 			} else {
 				note(`sent to ${target} ${JSON.stringify(pasted)}`);
 				lines += `\n    08:42 you │ ${pasted.replaceAll("\n", "\n              │ ")}\n              │ Sending…`;

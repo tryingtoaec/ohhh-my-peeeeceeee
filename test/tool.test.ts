@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,6 @@ import cloudAgents from "../src/index";
 const path = process.env.PATH;
 const sleep = Bun.sleep;
 let home: string;
-let quick: ReturnType<typeof spyOn>;
 
 beforeEach(() => {
 	home = mkdtempSync(join(tmpdir(), "peeee-test-"));
@@ -20,10 +19,7 @@ beforeEach(() => {
 		FAKE_CODEX: "",
 		CLAUDE_CONFIG_DIR: join(home, "config"),
 	});
-	quick = spyOn(Bun, "sleep").mockImplementation(time => sleep(Number(time) / 40));
 });
-
-afterEach(() => quick.mockRestore());
 
 function omp() {
 	const schema: unknown = new Proxy(() => schema, { get: () => schema, apply: () => schema });
@@ -191,6 +187,7 @@ test("Dot follow waits for a new answer without replaying private history or sen
 	process.env.FAKE_CODEX = "follow";
 	const { call, seen } = omp();
 	expect(await call({ service: "dot", op: "follow" })).toStartWith("Following Dot Atlas.");
+	writeFileSync(join(home, "reply"), "A new reply");
 	expect(await seen.ended).toBe("A new reply");
 	expect(seen.transcript).not.toContain("Earlier answer");
 	expect(readFileSync(join(home, "calls"), "utf8")).toBe("");
@@ -233,7 +230,7 @@ test("a followed Codex session shows its conversation with its model and effort"
 }, 30_000);
 
 test("a session that is slow to open does not hold the caller, and its answer still arrives", async () => {
-	process.env.FAKE_CODEX = "slow";
+	using timeout = spyOn(Bun, "sleep").mockResolvedValueOnce(undefined);
 	const { seen, start } = omp();
 	expect(await start("codex")).toStartWith("Codex is still opening its session");
 	expect(await seen.ended).toBe("All 12 tests pass.");
@@ -241,7 +238,8 @@ test("a session that is slow to open does not hold the caller, and its answer st
 });
 
 test("a session that fails after the caller went on fails its agent", async () => {
-	process.env.FAKE_CODEX = "slow and signed out";
+	process.env.FAKE_CODEX = "signed out";
+	using timeout = spyOn(Bun, "sleep").mockResolvedValueOnce(undefined);
 	const { seen, start } = omp();
 	await start("codex");
 	await expect(seen.ended).rejects.toThrow("Not signed in");
