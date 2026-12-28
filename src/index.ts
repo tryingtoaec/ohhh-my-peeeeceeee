@@ -8,7 +8,7 @@ const OPENING = 10_000;
 const RESTED = 10 * 60_000;
 const SHOWN = 40;
 const FOLLOWED = "cloud-agents";
-const reading = gate(2);
+const reading = gate(4);
 
 const DESCRIPTION = `Manage Claude Code and Codex sessions that run in Anthropic's and OpenAI's own clouds, on the user's plans. They go on when this computer is off.
 - start: hands a whole task to a new session. It sees the repository of \`cwd\` as it is on GitHub, or none when the folder has none there; never this conversation nor commits that were not pushed, so \`text\` must stand on its own. The session becomes an agent here: its answer arrives by itself, and writing to agent://<id> talks to it.
@@ -90,14 +90,14 @@ async function watch(cloud: Cloud, service: string, session: string, agent: Run,
 	}
 }
 
-function transcriptOf(service: string, { from, text, tools, at, model }: Message): ExtensionAgentMessage {
+function transcriptOf(service: string, { from, text, tools, at, model, effort }: Message): ExtensionAgentMessage {
 	if (from === "person") return { role: "user", content: text, timestamp: at || Date.now() };
 	return {
 		role: "assistant",
 		content: [{ type: "text", text: [text, ...tools.map(tool => `[${tool}]`)].filter(Boolean).join("\n") }],
 		api: "external",
 		provider: service,
-		model: model ?? service,
+		model: [model ?? service, effort].filter(Boolean).join(":"),
 		usage: {
 			input: 0,
 			output: 0,
@@ -171,7 +171,7 @@ async function hand(
 			agent: `${service}-cloud`,
 			description: name ?? text.split("\n")[0]!.slice(0, 100),
 			task: text,
-			model,
+			model: cloud.setEffort ? undefined : model,
 			onMessage: async ({ text: message }) => {
 				if (!current) throw new Error("The session is not open yet. Try again in a moment.");
 				await cloud.say(current, message);

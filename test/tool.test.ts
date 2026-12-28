@@ -85,7 +85,7 @@ test("following a session shows it as an agent, writes nothing to it, and is ove
 test("a followed session shows its conversation, and a message to it is not shown twice", async () => {
 	const now = Date.now();
 	const line = (type: string, ago: number, message: object) =>
-		JSON.stringify({ type, remoteSourced: true, timestamp: new Date(now - ago).toISOString(), message });
+		JSON.stringify({ type, remoteSourced: true, timestamp: new Date(now - ago).toISOString(), perTurnEffort: "medium", message });
 	const said = (id: string, ...content: object[]) => ({ id, model: "opus", stop_reason: "tool_use", content });
 	const before = [
 		line("user", 9000, { content: "Fix the roof" }),
@@ -97,6 +97,7 @@ test("a followed session shows its conversation, and a message to it is not show
 	await call({ op: "follow", service: "claude", session: "session_0123456789" });
 	while (!seen.transcript.includes("Climbing up.")) await sleep(20);
 	expect(seen.transcript).toContain('"role":"user","content":"Fix the roof"');
+	expect(seen.transcript).toContain('"model":"opus:medium"');
 
 	const after = [
 		line("user", 100, { content: "And the door" }),
