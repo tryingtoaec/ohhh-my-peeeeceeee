@@ -154,13 +154,26 @@ test("Dot lists names without previews, and separates the last answer from the v
 	expect(readFileSync(join(home, "calls"), "utf8")).toBe("");
 });
 
+test("a terminal preserves a dash split after its second UTF-8 byte", async () => {
+	const command = `
+		process.stdin.setRawMode(true);
+		process.stdin.once("data", () => process.stdout.write(Buffer.from([0x94, 0x20, 0x42])));
+		process.stdout.write(Buffer.from([0x41, 0x20, 0xe2, 0x80]));
+	`;
+	const screen = new Screen([process.execPath, "-e", command], { cwd: home, env: {} });
+	try {
+		expect(await screen.until(text => text === "A", 2)).toBe(true);
+		screen.type("x");
+		expect(await screen.until(text => text.endsWith("B") && text, 2)).toBe("A — B");
+	} finally {
+		screen.close();
+	}
+});
+
 test("a Dot send needs a new receipt, ignores the old answer and sends a long paste once", async () => {
 	const { seen, call } = omp();
 	const text = Array.from({ length: 450 }, (_, i) => `Línea ${i} — ${"entrega completa ".repeat(9)}fin`).join("\n");
-	using views = spyOn(Screen.prototype, "text");
-	const delivery = await call({ service: "dot", op: "send", text });
-	const view = String(views.mock.results.at(-1)?.value);
-	expect(delivery, `Last terminal frame (${view.length} chars): ${view.slice(-450)}`).toStartWith("Delivered to Dot Atlas.");
+	expect(await call({ service: "dot", op: "send", text })).toStartWith("Delivered to Dot Atlas.");
 	expect(await seen.ended).toBe("Reply to your message");
 	expect(seen.transcript).not.toContain("Earlier answer");
 	expect(readFileSync(join(home, "calls"), "utf8")).toBe(`sent to Atlas ${JSON.stringify(text)}\n`);

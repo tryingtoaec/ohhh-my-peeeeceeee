@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { appendFileSync, readFileSync, watchFile, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, watchFile } from "node:fs";
 
 const args = process.argv.slice(2);
 const note = (line: string) => appendFileSync(`${process.env.FAKE_HOME}/calls`, `${line}\n`);
@@ -28,7 +28,7 @@ if (args[0] === "exec") {
 } else if (args.includes("tui_dots")) {
 	process.stdin.setRawMode(true);
 	process.stdin.setEncoding("utf8");
-	const draw = (text: string) => writeFileSync(1, "\x1b[2J\x1b[H" + text.replaceAll("\n", "\r\n"));
+	const draw = (text: string) => process.stdout.write("\x1b[2J\x1b[H" + text.replaceAll("\n", "\r\n"));
 	const name = mode === "duplicate" ? "Atlas" : "Review";
 	let target = "";
 	let pasted = "";

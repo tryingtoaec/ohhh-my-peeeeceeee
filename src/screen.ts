@@ -17,12 +17,13 @@ export class Screen {
 
 	constructor(command: string[], { cwd, env, signal, cols = 200, rows = 60 }: ScreenOptions) {
 		this.#terminal = new xterm.Terminal({ cols, rows, scrollback: 100_000, allowProposedApi: true });
+		const decoder = new TextDecoder();
 		this.#process = Bun.spawn(command, {
 			cwd,
 			env: { ...env, TERM: "xterm-256color" },
 			signal,
 			killSignal: "SIGKILL",
-			terminal: { cols, rows, data: (_pty, bytes) => this.#terminal.write(bytes) },
+			terminal: { cols, rows, data: (_pty, bytes) => this.#terminal.write(decoder.decode(bytes, { stream: true })) },
 		});
 		this.#terminal.onData(answer => this.type(answer));
 		void this.#process.exited.then(() => {
